@@ -1,0 +1,161 @@
+-- folkgamestore_full.sql
+PRAGMA foreign_keys = ON;
+
+-- ====== DROP (สำหรับรันซ้ำได้อย่างปลอดภัย) ======
+DROP VIEW  IF EXISTS v_available_accounts;
+DROP VIEW  IF EXISTS v_stock_summary;
+DROP VIEW  IF EXISTS v_game_accounts_readable;
+DROP TABLE IF EXISTS game_accounts;
+
+-- ====== SCHEMA ======
+CREATE TABLE game_accounts (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform        TEXT    NOT NULL,                         -- Steam | EA | ROV | Valorant
+  game_title      TEXT    NOT NULL,
+  username        TEXT    NOT NULL UNIQUE,
+  password_plain  TEXT    NOT NULL,
+  is_sold         INTEGER NOT NULL DEFAULT 0,               -- 0: ยังไม่ขาย, 1: ขายแล้ว
+  sold_at         TEXT,                                     -- ISO8601 (YYYY-MM-DD HH:MM:SS) หรือ NULL
+  sold_to         TEXT,                                     -- ชื่อผู้ซื้อ/อีเมล (ถ้ามี)
+  note            TEXT                                      -- โน้ตเพิ่มเติม (เช่น rank, โซน ฯลฯ)
+);
+
+-- บังคับค่า is_sold ให้เป็น 0/1 เสมอ
+CREATE TRIGGER trg_game_accounts_is_sold_check
+BEFORE INSERT ON game_accounts
+FOR EACH ROW
+BEGIN
+  SELECT
+    CASE
+      WHEN NEW.is_sold IS NULL THEN
+        RAISE(ABORT, 'is_sold cannot be NULL')
+      WHEN NEW.is_sold NOT IN (0,1) THEN
+        RAISE(ABORT, 'is_sold must be 0 or 1')
+    END;
+END;
+
+-- ====== INDEXES ======
+CREATE INDEX idx_game_accounts_platform     ON game_accounts(platform);
+CREATE INDEX idx_game_accounts_game_title   ON game_accounts(game_title);
+CREATE INDEX idx_game_accounts_is_sold      ON game_accounts(is_sold);
+CREATE INDEX idx_game_accounts_platform_game ON game_accounts(platform, game_title);
+
+-- ====== SAMPLE DATA ======
+-- หมายเหตุ: ไม่เก็บรูปภาพตามที่ร้องขอ เก็บเฉพาะ username/password + note
+-- ---------- STEAM ----------
+INSERT INTO game_accounts (platform, game_title, username, password_plain, is_sold, note) VALUES
+('Steam', 'MARVEL''S SPIDER-MAN 2',                 'steam_spm2_01', 'Pw-Spm2-9aZ1', 0, 'โหมดเนื้อเรื่องเต็ม • ต้องติดตั้ง Steam • EN/TH บางส่วน'),
+('Steam', 'MARVEL''S SPIDER-MAN 2',                 'steam_spm2_02', 'Pw-Spm2-pQ47', 1, 'ขายแล้ว'),
+('Steam', 'THE WITCHER 3 : COMPLETE EDITION',       'steam_tw3_01',  'Pw-Tw3-cE55',  0, 'รวม DLC ครบ • รองรับม็อด • ออฟไลน์ได้'),
+('Steam', 'THE WITCHER 3 : COMPLETE EDITION',       'steam_tw3_02',  'Pw-Tw3-Uz11',  0, 'สำรอง'),
+('Steam', 'THE LAST OF US PART I',                  'steam_tlou1_01','Pw-Tlou1-kN73',0, 'สเปกค่อนข้างสูง • คู่มือติดตั้งให้'),
+('Steam', 'THE LAST OF US PART I',                  'steam_tlou1_02','Pw-Tlou1-Qh28',1, 'ขายแล้ว'),
+('Steam', 'ATTACK ON TITAN 2 : FINAL BATTLE',       'steam_aot2_01', 'Pw-Aot2-Lm64', 0, 'โหมดเนื้อเรื่อง/ไททัน • ไม่มีออนไลน์'),
+('Steam', 'ATTACK ON TITAN 2 : FINAL BATTLE',       'steam_aot2_02', 'Pw-Aot2-sP90', 0, 'ใช้บัญชีที่ร้านเตรียมไว้'),
+('Steam', 'METAL GEAR RISING: REVENGEANCE',         'steam_mgr_01',  'Pw-Mgr-1aA2',  0, 'แอ็คชันลื่นไหล 60FPS • ออฟไลน์'),
+('Steam', 'METAL GEAR RISING: REVENGEANCE',         'steam_mgr_02',  'Pw-Mgr-7bB8',  0, 'คู่มือสั้น ๆ'),
+('Steam', 'HOGWARTS LEGACY: DELUXE',                'steam_hog_01',  'Pw-Hog-fG33',  0, 'Deluxe • ภาษาอังกฤษ • อ่านขั้นตอนก่อนใช้งาน'),
+('Steam', 'HOGWARTS LEGACY: DELUXE',                'steam_hog_02',  'Pw-Hog-pL92',  0, 'สำรอง'),
+('Steam', 'DEMON SLAYER YAIBA',                     'steam_ds_01',   'Pw-Ds-2Yv1',   0, 'เนื้อเรื่อง • รองรับคอนโทรลเลอร์ • ออฟไลน์'),
+('Steam', 'DEMON SLAYER YAIBA',                     'steam_ds_02',   'Pw-Ds-8Qk4',   1, 'ขายแล้ว'),
+('Steam', 'ONE PIECE PIRATE WARRIORS 4',            'steam_opw4_01', 'Pw-Op4-Re77',  0, 'มุโซ่บู๊ล้างผลาญ • สเปกกลาง • บัญชีร้าน'),
+('Steam', 'ONE PIECE PIRATE WARRIORS 4',            'steam_opw4_02', 'Pw-Op4-Wm63',  0, 'สำรอง'),
+('Steam', 'MORTAL KOMBAT 10 & 11 ULTIMATE',         'steam_mk_01',   'Pw-Mk-Rs51',   0, 'รวม 10/11 Ultimate • ออฟไลน์ • ปิดกันออนไลน์'),
+('Steam', 'MORTAL KOMBAT 10 & 11 ULTIMATE',         'steam_mk_02',   'Pw-Mk-Mu04',   0, 'สำรอง');
+
+-- ---------- EA ----------
+INSERT INTO game_accounts (platform, game_title, username, password_plain, is_sold, note) VALUES
+('EA', 'EA SPORTS FC 24 (Ultimate Team)',           'ea_fc24_01', 'Pw-FC24-7rA9', 0, 'UT/Career/Kick-Off • EN/TH • EA App (บัญชีร้าน)'),
+('EA', 'EA SPORTS FC 24 (Ultimate Team)',           'ea_fc24_02', 'Pw-FC24-5mS8', 1, 'ขายแล้ว'),
+('EA', 'Battlefield 2042',                           'ea_bf2042_01','Pw-BF42-1dE4', 0, 'Solo/Co-op บอท • Frostbite • Win10/11 64-bit'),
+('EA', 'Battlefield 2042',                           'ea_bf2042_02','Pw-BF42-9kP3', 0, 'แนบคู่มือหลังชำระ'),
+('EA', 'STAR WARS Jedi: Survivor',                   'ea_jedi_01',  'Pw-Jedi-2sV7', 0, 'Action-Adventure • เสียง EN / ซับ EN'),
+('EA', 'STAR WARS Jedi: Survivor',                   'ea_jedi_02',  'Pw-Jedi-8nJ5', 0, 'ปรับกราฟิกได้ตามสเปก'),
+('EA', 'Need for Speed Heat',                        'ea_nfs_01',   'Pw-Nfs-3pB1',  0, 'แข่งรถ Open-world • จอย XInput • EA App'),
+('EA', 'Need for Speed Heat',                        'ea_nfs_02',   'Pw-Nfs-6gF4',  1, 'ขายแล้ว'),
+('EA', 'EA SPORTS FC 25',                            'ea_fc25_01',  'Pw-FC25-4qT2', 0, 'ภาคล่าสุด • EN/TH • แนะนำ SSD • ออฟไลน์'),
+('EA', 'EA SPORTS FC 25',                            'ea_fc25_02',  'Pw-FC25-9yD6', 0, 'สำรอง'),
+('EA', 'The Sims 4 (Pack Bundle)',                   'ea_sims4_01', 'Pw-Sims4-0hH3',0, 'รวมแพ็คเสริม • EN (มี Mod TH) • คู่มือติดตั้ง'),
+('EA', 'The Sims 4 (Pack Bundle)',                   'ea_sims4_02', 'Pw-Sims4-5nV8',0, 'EA App');
+
+-- ---------- ROV ----------
+INSERT INTO game_accounts (platform, game_title, username, password_plain, is_sold, note) VALUES
+('ROV', 'ROV – Acc A', 'rov_a_01', 'Pw-RovA-3sD1', 0, 'ฮีโร่หลัก Airi/Hayate/Violet • สกินหายาก 3 (รวม Evo) • Rank Diamond'),
+('ROV', 'ROV – Acc A', 'rov_a_02', 'Pw-RovA-8kL5', 1, 'ขายแล้ว'),
+('ROV', 'ROV – Acc B', 'rov_b_01', 'Pw-RovB-2pJ7', 0, 'ฮีโร่ 60+ • สกิน Legend 1 • WR~55% • ไม่มีโปร'),
+('ROV', 'ROV – Acc B', 'rov_b_02', 'Pw-RovB-6wN4', 0, 'สำรอง'),
+('ROV', 'ROV – Acc C', 'rov_c_01', 'Pw-RovC-1fR9', 0, 'เมน Mid/Lane • สกิน ~25 • Rank Platinum (สูงสุด Diamond)'),
+('ROV', 'ROV – Acc C', 'rov_c_02', 'Pw-RovC-7eQ6', 0, 'รูนพร้อม'),
+('ROV', 'ROV – Acc D', 'rov_d_01', 'Pw-RovD-4gM2', 0, 'ป่าเด่น Wukong/Kriknak • Collector 2 • ประวัติดี'),
+('ROV', 'ROV – Acc D', 'rov_d_02', 'Pw-RovD-9cH8', 0, 'ยืนยันอุปกรณ์แล้ว'),
+('ROV', 'ROV – Acc E', 'rov_e_01', 'Pw-RovE-5vB3', 0, 'ฮีโร่ 45+ • สกิน Epic หลายตัว • Rank Gold+'),
+('ROV', 'ROV – Acc E', 'rov_e_02', 'Pw-RovE-0mK7', 0, 'เปลี่ยนอีเมล/รหัสได้'),
+('ROV', 'ROV – Acc F', 'rov_f_01', 'Pw-RovF-8xT5', 0, 'ไอดีสำรอง • สกิน ~10 • เหมาะเริ่มต้น'),
+('ROV', 'ROV – Acc F', 'rov_f_02', 'Pw-RovF-2qC1', 0, 'สำรอง'),
+('ROV', 'ROV – Acc G', 'rov_g_01', 'Pw-RovG-6pW9', 0, 'เมน ADC/Assassin • สกิน Limited บางชุด • Rank Diamond 3'),
+('ROV', 'ROV – Acc G', 'rov_g_02', 'Pw-RovG-1uR6', 1, 'ขายแล้ว'),
+('ROV', 'ROV – Acc H', 'rov_h_01', 'Pw-RovH-3jN0', 0, 'ไอดีใหม่ Unrank • พื้นฐานครบ • พร้อมผูกเอง'),
+('ROV', 'ROV – Acc H', 'rov_h_02', 'Pw-RovH-7yL8', 0, 'สำรอง'),
+('ROV', 'ROV – Acc I', 'rov_i_01', 'Pw-RovI-4nV2', 0, 'Meta ครบ • เหลือ BP/Ruby เล็กน้อย • Rank Gold 4'),
+('ROV', 'ROV – Acc I', 'rov_i_02', 'Pw-RovI-9aS5', 0, 'เปลี่ยนเบอร์/อีเมลได้');
+
+-- ---------- VALORANT ----------
+INSERT INTO game_accounts (platform, game_title, username, password_plain, is_sold, note) VALUES
+('Valorant', 'VALORANT – Acc A', 'valo_a_01', 'Pw-ValA-5rP1', 0, 'TH/SG • Platinum 1 • Skin ~10 • อีเมลสำรอง'),
+('Valorant', 'VALORANT – Acc A', 'valo_a_02', 'Pw-ValA-8mZ4', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc B', 'valo_b_01', 'Pw-ValB-1kH7', 0, 'TH • Gold 2 • ไม่มี Ban • เปลี่ยนรหัสได้'),
+('Valorant', 'VALORANT – Acc B', 'valo_b_02', 'Pw-ValB-6tE3', 1, 'ขายแล้ว'),
+('Valorant', 'VALORANT – Acc C', 'valo_c_01', 'Pw-ValC-2qU9', 0, 'SG • Silver 3 • BP Lv.20 • มี VP นิดหน่อย'),
+('Valorant', 'VALORANT – Acc C', 'valo_c_02', 'Pw-ValC-7yJ5', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc D', 'valo_d_01', 'Pw-ValD-4nM2', 0, 'TH • Diamond 1 • สกินพรีเมียม 5 ชุด • ผูกเบอร์แล้ว'),
+('Valorant', 'VALORANT – Acc D', 'valo_d_02', 'Pw-ValD-9cX8', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc E', 'valo_e_01', 'Pw-ValE-3sB6', 0, 'TH • Ascendant 1 • Reaver/Oni/Prime • อีเมลแท้'),
+('Valorant', 'VALORANT – Acc E', 'valo_e_02', 'Pw-ValE-0hQ3', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc F', 'valo_f_01', 'Pw-ValF-8vT5', 0, 'SG • Gold 1 • Skin 6 ชิ้น • Riot ID'),
+('Valorant', 'VALORANT – Acc F', 'valo_f_02', 'Pw-ValF-2pC1', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc G', 'valo_g_01', 'Pw-ValG-6wR9', 0, 'TH • Immortal 1 (เดิม) • มี BP หลายซีซัน • ปลอดภัย'),
+('Valorant', 'VALORANT – Acc G', 'valo_g_02', 'Pw-ValG-1uN6', 1, 'ขายแล้ว'),
+('Valorant', 'VALORANT – Acc H', 'valo_h_01', 'Pw-ValH-3jL0', 0, 'TH • Unrated • ไอดีใหม่ • เหมาะฝึก/สำรอง'),
+('Valorant', 'VALORANT – Acc H', 'valo_h_02', 'Pw-ValH-7yK8', 0, 'สำรอง'),
+('Valorant', 'VALORANT – Acc I', 'valo_i_01', 'Pw-ValI-4nV2', 0, 'TH/SG • Bronze 2 • สกิน 2-3 ชิ้น • เปลี่ยนอีเมลได้'),
+('Valorant', 'VALORANT – Acc I', 'valo_i_02', 'Pw-ValI-9aD5', 0, 'สำรอง');
+
+-- ====== VIEWS (อ่านง่าย) ======
+CREATE VIEW v_game_accounts_readable AS
+SELECT
+  id                               AS account_id,
+  platform,
+  game_title,
+  username,
+  password_plain                   AS password,
+  CASE is_sold WHEN 1 THEN 'ขายแล้ว' ELSE 'ยังไม่ขาย' END AS status,
+  COALESCE(strftime('%Y-%m-%d %H:%M:%S', sold_at), '-') AS sold_at,
+  COALESCE(sold_to, '-')           AS sold_to,
+  COALESCE(note, '')               AS note
+FROM game_accounts
+ORDER BY platform, game_title, account_id;
+
+CREATE VIEW v_stock_summary AS
+SELECT
+  platform,
+  game_title,
+  COUNT(*)                                                    AS total_accounts,
+  SUM(CASE WHEN is_sold=0 THEN 1 ELSE 0 END)                 AS available,
+  SUM(CASE WHEN is_sold=1 THEN 1 ELSE 0 END)                 AS sold
+FROM game_accounts
+GROUP BY platform, game_title
+ORDER BY platform, game_title;
+
+CREATE VIEW v_available_accounts AS
+SELECT *
+FROM v_game_accounts_readable
+WHERE status='ยังไม่ขาย';
+
+-- ====== ตัวช่วยดูผลใน CLI (แนะนำรันด้วยมือหลังเข้า sqlite3) ======
+-- .headers on
+-- .mode column
+-- .width 6 10 44 22 18 10 19 16 0
+-- ตัวอย่างดูข้อมูล:
+-- SELECT * FROM v_game_accounts_readable LIMIT 20;
+-- SELECT * FROM v_stock_summary;
+-- SELECT * FROM v_available_accounts WHERE platform='Steam';
